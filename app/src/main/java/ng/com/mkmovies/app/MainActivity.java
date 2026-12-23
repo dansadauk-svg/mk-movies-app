@@ -55,6 +55,8 @@ public class MainActivity extends Activity {
     private static final String HOME_URL = "https://mkmovies.com.ng/?source=android_app";
 
     private WebView webView;
+    private MkPlay play;
+    private PlayUpdatePrompt updates;
     private SwipeRefreshLayout swipeRefreshLayout;
     private ValueCallback<Uri[]> filePathCallback;
     private ProgressBar topProgressBar;
@@ -75,6 +77,9 @@ public class MainActivity extends Activity {
         configureSystemBars();
         createNotificationChannel();
         setupWebView();
+        play = new MkPlay(this, () -> webView.loadUrl(AppRoute.ACCOUNT));
+        updates = new PlayUpdatePrompt(this, () -> firstPageLoaded && customFullscreenView == null
+                && filePathCallback == null && !play.checkoutVisible());
         requestNotificationPermissionIfNeeded();
         registerNativeToken();
 
@@ -87,14 +92,14 @@ public class MainActivity extends Activity {
         if (intent != null) {
             Uri data = intent.getData();
             if (data != null && ("https".equals(data.getScheme()) || "http".equals(data.getScheme()))) {
-                return data.toString();
+                return AppRoute.launch(data.toString());
             }
             String extra = intent.getStringExtra("url");
-            if (extra != null && extra.startsWith("http")) return extra;
+            if (extra != null && extra.startsWith("http")) return AppRoute.launch(extra);
             extra = intent.getStringExtra("open_url");
-            if (extra != null && extra.startsWith("http")) return extra;
+            if (extra != null && extra.startsWith("http")) return AppRoute.launch(extra);
             extra = intent.getStringExtra("gcm.notification.link");
-            if (extra != null && extra.startsWith("http")) return extra;
+            if (extra != null && extra.startsWith("http")) return AppRoute.launch(extra);
         }
         return HOME_URL;
     }
@@ -230,18 +235,38 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && request != null) {
-                    return handleUrl(request.getUrl());
+                    Uri target = request.getUrl();
+                    if (!request.isForMainFrame()) {
+                        return AppRoute.alternative(target.toString()) || AppRoute.command(target.toString()) != null;
+                    }
+                    return handleUrl(target, request.hasGesture() && AppRoute.site(view.getUrl()));
                 }
                 return false;
             }
 
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                return handleUrl(Uri.parse(url));
+                return handleUrl(Uri.parse(url), false);
+            }
+
+            @Override
+            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                String address = request.getUrl().toString();
+                if ((request.isForMainFrame() && !AppRoute.webPage(address)) ||
+                        (!request.isForMainFrame() && AppRoute.parse(address) != null && AppRoute.alternative(address))) {
+                    return new android.webkit.WebResourceResponse("text/plain", "UTF-8",
+                            new java.io.ByteArrayInputStream(new byte[0]));
+                }
+                return null;
             }
 
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                if (!AppRoute.webPage(url)) {
+                    view.stopLoading();
+                    view.loadUrl(AppRoute.ACCOUNT);
+                    return;
+                }
                 lastKnownMovieTitle = "";
                 updateCacheMode();
                 topProgressBar.setVisibility(View.VISIBLE);
@@ -254,8 +279,10 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 swipeRefreshLayout.setRefreshing(false);
-                captureCurrentMovieTitle(view);
-                injectDownloadClickInterceptor(view);
+                if (AppRoute.webPage(url)) {
+                    captureCurrentMovieTitle(view);
+                    injectDownloadClickInterceptor(view);
+                }
                 maybeHideSplash();
                 super.onPageFinished(view, url);
             }
@@ -366,6 +393,7 @@ public class MainActivity extends Activity {
             customViewCallback.onCustomViewHidden();
             customViewCallback = null;
         }
+        if (updates != null) updates.scheduleCheck();
     }
 
     private void maybeHideSplash() {
@@ -374,6 +402,7 @@ public class MainActivity extends Activity {
             new Handler(Looper.getMainLooper()).postDelayed(() -> {
                 splashOverlay.setVisibility(View.GONE);
                 topProgressBar.setVisibility(View.GONE);
+                if (updates != null) updates.scheduleCheck();
             }, 180);
         }
     }
@@ -504,39 +533,41 @@ public class MainActivity extends Activity {
         return movieExtension || (storageHost && (url.contains(".mp4") || url.contains(".mkv") || url.contains(".webm") || url.contains("download")));
     }
 
-    private boolean handleUrl(Uri uri) {
-        if (uri == null) return false;
-        String scheme = uri.getScheme();
-        String host = uri.getHost();
-        if (scheme == null) return false;
-
-        if (("http".equals(scheme) || "https".equals(scheme))) {
-            if (isMovieDownloadUrl(uri) || isLikelyMovieFileUrl(uri)) {
-                startDownloadWithResolvedTitle(
-                        uri.toString(),
-                        webView != null ? webView.getSettings().getUserAgentString() : "MKMoviesAndroid/" + BuildConfig.VERSION_NAME,
-                        "attachment",
-                        guessMimeTypeFromUrl(uri.toString())
-                );
-                return true;
-            }
-            if (host != null && (host.equals("mkmovies.com.ng") || host.endsWith(".mkmovies.com.ng"))) {
-                return false;
-            }
-            try {
-                startActivity(new Intent(Intent.ACTION_VIEW, uri));
-                return true;
-            } catch (Exception e) {
-                return false;
-            }
-        }
-
-        try {
-            startActivity(new Intent(Intent.ACTION_VIEW, uri));
-            return true;
-        } catch (Exception e) {
+    private boolean handleUrl(Uri uri, boolean gesture) {
+        if (uri == null) return true;
+        String url = uri.toString();
+        java.net.URI parsed = AppRoute.parse(url);
+        if (parsed == null) return true;
+        String host = parsed.getHost();
+        String action = AppRoute.command(url);
+        if (action != null) {
+            if (gesture && play != null) play.open(action);
+            else webView.loadUrl(AppRoute.ACCOUNT);
             return true;
         }
+        if (gesture && "wa.me".equalsIgnoreCase(host) && "/".equals(parsed.getPath())
+                && parsed.getQuery() != null && parsed.getQuery().startsWith("text=")
+                && parsed.getQuery().contains("https://mkmovies.com.ng/")) {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); }
+            catch (android.content.ActivityNotFoundException ignored) {}
+            return true;
+        }
+        if (AppRoute.alternative(url)) {
+            if (gesture) webView.loadUrl(AppRoute.ACCOUNT);
+            return true;
+        }
+        if (isMovieDownloadUrl(uri) || isLikelyMovieFileUrl(uri)) {
+            startDownloadWithResolvedTitle(url, webView.getSettings().getUserAgentString(),
+                    "attachment", guessMimeTypeFromUrl(url));
+            return true;
+        }
+        if (AppRoute.site(url)) return false;
+        if (("accounts.google.com".equalsIgnoreCase(host) || "appleid.apple.com".equalsIgnoreCase(host))
+                && AppRoute.site(webView.getUrl())) {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); }
+            catch (android.content.ActivityNotFoundException ignored) {}
+        }
+        return true;
     }
 
     private String guessMimeTypeFromUrl(String url) {
@@ -717,7 +748,7 @@ public class MainActivity extends Activity {
             String safeUserAgent = userAgent != null ? userAgent : ("MKMoviesAndroid/" + BuildConfig.VERSION_NAME);
 
             String cookies = CookieManager.getInstance().getCookie(url);
-            if (cookies == null && url.contains("mkmovies.com.ng")) {
+            if (cookies == null && AppRoute.site(url)) {
                 cookies = CookieManager.getInstance().getCookie("https://mkmovies.com.ng/");
             }
             String referer = webView != null ? webView.getUrl() : "https://mkmovies.com.ng/";
@@ -833,8 +864,29 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (play != null) play.resume();
+        if (updates != null) updates.resume();
         updateCacheMode();
         registerNativeToken();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused && updates != null) updates.scheduleCheck();
+    }
+
+    @Override
+    protected void onPause() {
+        if (updates != null) updates.pause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (updates != null) updates.close();
+        if (play != null) play.close();
+        super.onDestroy();
     }
 
     @Override
@@ -851,6 +903,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PlayUpdatePrompt.REQUEST) {
+            if (updates != null) updates.result(resultCode);
+            return;
+        }
         if (requestCode == REQ_FILE_CHOOSER && filePathCallback != null) {
             Uri[] results = null;
             if (resultCode == RESULT_OK && data != null) {

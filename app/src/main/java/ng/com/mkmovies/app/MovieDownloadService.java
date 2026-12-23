@@ -488,7 +488,18 @@ public class MovieDownloadService extends Service {
         String title = filename.trim();
         int dot = title.lastIndexOf('.');
         if (dot > 0) title = title.substring(0, dot);
-        return title.replace('_', ' ').replace('-', ' ').replaceAll("\\s+", " ").trim();
+
+        // R2/object-storage filenames may contain numeric IDs and a random key.
+        // Keep the actual saved filename intact, but show only the human title
+        // in Android's download notification.
+        boolean generatedPrefix = title.matches("^\\d{3,}[-_]\\d{6,}[-_][A-Za-z0-9]{5,}[-_].+");
+        if (generatedPrefix) {
+            title = title.replaceFirst("^\\d{3,}[-_]\\d{6,}[-_][A-Za-z0-9]{5,}[-_]+", "");
+            title = title.replaceFirst("[-_]\\d{3,}$", "");
+        }
+
+        title = title.replace('_', ' ').replace('-', ' ').replaceAll("\\s+", " ").trim();
+        return title.isEmpty() ? "Movie" : title;
     }
 
     private static String formatProgress(long downloaded, long total) {
