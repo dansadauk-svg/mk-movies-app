@@ -15,8 +15,8 @@ android {
         applicationId 'ng.com.mkmovies.app'
         minSdk 24
         targetSdk 36
-        versionCode 25
-        versionName '2.11.0'
+        versionCode 27
+        versionName '2.11.2'
     }
 
     compileOptions {

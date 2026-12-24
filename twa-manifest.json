@@ -20,8 +20,8 @@
     "path": "mk-movies-release-key.jks",
     "alias": "mk_movies"
   },
-  "appVersionName": "2.11.0",
-  "appVersionCode": 25,
+  "appVersionName": "2.11.2",
+  "appVersionCode": 27,
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli",
   "webManifestUrl": "https://mkmovies.com.ng/mk-pwa-manifest.json",

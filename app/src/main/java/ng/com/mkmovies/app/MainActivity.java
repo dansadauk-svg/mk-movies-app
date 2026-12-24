@@ -226,7 +226,7 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptCookie(true);
 
         String ua = settings.getUserAgentString();
-        settings.setUserAgentString(ua + " MKMoviesAndroid/" + BuildConfig.VERSION_NAME);
+        settings.setUserAgentString(ua + " MKMoviesAndroid/" + BuildConfig.VERSION_NAME + " MKMoviesSupport/1");
 
         webView.setBackgroundColor(Color.WHITE);
         webView.addJavascriptInterface(new MovieDownloadBridge(), "MKMoviesAndroidBridge");
@@ -236,6 +236,13 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && request != null) {
                     Uri target = request.getUrl();
+                    if (AppRoute.SUPPORT.equals(target.toString())) {
+                        if (request.isForMainFrame() && AppRoute.supportTap(view.getUrl(), target.toString(),
+                                request.hasGesture(), request.isRedirect())) {
+                            openWhatsAppSupport(view);
+                        }
+                        return true;
+                    }
                     if (!request.isForMainFrame()) {
                         return AppRoute.alternative(target.toString()) || AppRoute.command(target.toString()) != null;
                     }
@@ -533,9 +540,40 @@ public class MainActivity extends Activity {
         return movieExtension || (storageHost && (url.contains(".mp4") || url.contains(".mkv") || url.contains(".webm") || url.contains("download")));
     }
 
+    private void openWhatsAppSupport(WebView view) {
+        final String page = view.getUrl();
+        if (!AppRoute.webPage(page)) return;
+        view.evaluateJavascript(
+                "(function(){var n=document.head.querySelector('meta[name=\"mk-whatsapp-support\"]');"
+                + "return n?n.content:null;})()", result -> {
+            if (isFinishing() || isDestroyed() || !page.equals(view.getUrl())) return;
+            String phone = AppRoute.supportNumber(result);
+            if (phone == null) {
+                Toast.makeText(this, "Support is unavailable. Please refresh this page.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            Uri chat = Uri.parse("whatsapp://send?phone=" + phone);
+            for (String app : new String[]{"com.whatsapp", "com.whatsapp.w4b"}) {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, chat).setPackage(app));
+                    return;
+                } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+                    // Try the other WhatsApp client before using the official HTTPS link.
+                }
+            }
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + phone))
+                        .addCategory(Intent.CATEGORY_BROWSABLE));
+            } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+                Toast.makeText(this, "Install WhatsApp to chat with support.", Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
     private boolean handleUrl(Uri uri, boolean gesture) {
         if (uri == null) return true;
         String url = uri.toString();
+        if (AppRoute.SUPPORT.equals(url)) return true;
         java.net.URI parsed = AppRoute.parse(url);
         if (parsed == null) return true;
         String host = parsed.getHost();

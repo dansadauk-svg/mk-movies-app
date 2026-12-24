@@ -6,6 +6,23 @@ public class RulesTest {
     static void expect(boolean test){if(!test)throw new AssertionError("Test failure: "+(n+1));n++;}
     public static void run(){
         String site = "https://mkmovies.com.ng";
+        String support = site + "/?mk_support=whatsapp";
+        expect(AppRoute.supportTap(site+"/movies/",support,true,false));
+        expect(!AppRoute.supportTap(site+"/movies/",support,false,false));
+        expect(!AppRoute.supportTap(site+"/movies/",support,true,true));
+        expect(!AppRoute.supportTap("https://example.org/",support,true,false));
+        expect(!AppRoute.webPage(support) && AppRoute.ACCOUNT.equals(AppRoute.launch(support)));
+        for (String url:new String[]{support+"&text=hello", support+"&phone=123", support+"#x",
+                "https://wa.me/2349037594372", "https://api.whatsapp.com/send?phone=2349037594372"}) {
+            expect(!AppRoute.supportTap(site+"/",url,true,false));
+        }
+        expect(AppRoute.alternative("https://wa.me/2349037594372?text=receipt"));
+        expect("2349037594372".equals(AppRoute.supportNumber("\"2349037594372\"")));
+        expect("447700900123".equals(AppRoute.supportNumber("\"447700900123\"")));
+        for (String wrong:new String[]{null, "null", "\"123\"", "\"08031112233\"", "\"1234567890123456\"",
+                "\"+2349037594372\"", "\"2349037594372&text=hi\"", "\"https://wa.me/1234567890\"", "2349037594372"}) {
+            expect(AppRoute.supportNumber(wrong)==null);
+        }
         for (String x: new String[]{"/subscribe/","/subscribe?from=film","/?mkplay=plans","/?mkplay=restore","/?mkplay=manage","/?mkmas_payment=start","/redeem-code","/?mkvs_payment=paid","/checkout","/bank-transfer/","/wp-admin/admin-post.php?action=mkmas_start_paystack","/pay%6dent","/payment-callback/"}) expect(!AppRoute.webPage(site+x));
         for (String x:new String[]{"https://mkmovies.com.ng.fake.com/","https://mkmovies.com.ng@elsewhere.com","https://mkmovies.com.ng:4000","http://mkmovies.com.ng/","https://paystack.com/","https://mkmovies.com.ng\\@localhost/","javascript:alert(1)"})expect(!AppRoute.webPage(x) && AppRoute.command(x)==null);
         for (String x: new String[]{"plans","restore","manage"}) expect(x.equals(AppRoute.command(site+"/?mkplay="+x)));

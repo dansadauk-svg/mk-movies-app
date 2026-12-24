@@ -7,6 +7,8 @@ import java.util.regex.Pattern;
 /** Keep navigation and deep links on the app's own HTTPS origin. */
 final class AppRoute {
     static final String ACCOUNT = "https://mkmovies.com.ng/account/";
+    static final String SUPPORT = "https://mkmovies.com.ng/?mk_support=whatsapp";
+    private static final Pattern SUPPORT_NUMBER = Pattern.compile("\"([1-9][0-9]{7,14})\"");
     private static final Pattern CHECKOUT = Pattern.compile(
             "(?:^|/)(?:pay|payment|payments|payment-callback|bank-transfer|checkout|paystack|flutterwave|redeem-code|apk-download)(?:[/?#&]|$)"
             + "|(?:[?&])(?:mkmas_payment|mkmas_paystack_callback|mkmas_verify|mkvs_payment|mkvs_checkout|mkmas_code)="
@@ -49,8 +51,19 @@ final class AppRoute {
         return null;
     }
 
+    static boolean supportTap(String origin, String url, boolean gesture, boolean redirect) {
+        return gesture && !redirect && SUPPORT.equals(url) && webPage(origin);
+    }
+
+    // Only a digits-only value from the site's support metadata, never an incoming URL or message.
+    static String supportNumber(String json) {
+        if (json == null) return null;
+        java.util.regex.Matcher match = SUPPORT_NUMBER.matcher(json);
+        return match.matches() ? match.group(1) : null;
+    }
+
     static boolean webPage(String url) {
-        return site(url) && !alternative(url) && command(url) == null;
+        return !SUPPORT.equals(url) && site(url) && !alternative(url) && command(url) == null;
     }
 
     static String launch(String url) {
