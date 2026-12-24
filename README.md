@@ -1,6 +1,8 @@
-# MK Movies Android GitHub Build Pack v2.10.2
+# MK Movies Android 2.11.1 (26) — direct distribution
 
-This pack builds the MK Movies Android app from GitHub Actions. It uses a Trusted Web Activity so the app opens `https://mkmovies.com.ng` without the normal browser address bar after Digital Asset Links verification.
+**Do not submit this branch's direct APK or AAB to Google Play.** This workflow builds only the direct distribution variant. It uses the existing MK Movies website checkout, not Google Play Billing. No checkout switching by server flag or installer. WordPress: keep Tools → MK Google Play → Default site billing (website checkout, not the Play app link).
+
+The `googlePlay` variant retains the native Play checkout, update prompt, and original website payment restrictions. Build it separately for any future Play release with the correct version code, review, pricing, and server configuration. The app ID is shared: Android only accepts an in-place update with a compatible signing certificate and version. The upload key may not be the Play app signing key.
 
 ## Before building
 
@@ -41,11 +43,11 @@ Paste the copied value into the `MK_KEYSTORE_BASE64` GitHub secret. The workflow
 
 1. Open the GitHub repository.
 2. Go to **Actions**.
-3. Select **Build MK Movies v2.10.2 Audible Downloads APK/AAB**.
+3. Select the MK Movies build workflow on the direct branch.
 4. Click **Run workflow**.
 5. Download the generated APK/AAB from the workflow artifacts.
 
-The output files are named `MK-Movies-v2.10.2-release.apk` and `MK-Movies-v2.10.2-play-console.aab`. Upload only the Play Console AAB to Google Play.
+Outputs: `MK-Movies-v2.11.1-direct.apk` and `MK-Movies-v2.11.1-direct.aab`. Both are for non-Play distribution only. Before distribution, test Subscribe from Account and a locked movie, checkout cancellation, a verified payment and returning to active membership.
 
 ## Included app features
 

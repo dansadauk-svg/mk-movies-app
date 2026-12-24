@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Website checkout edition: even the merged Billing Library permission is absent. -->
+    <uses-permission android:name="com.android.vending.BILLING" tools:node="remove" />
+</manifest>
