@@ -15,8 +15,22 @@ android {
         applicationId 'ng.com.mkmovies.app'
         minSdk 24
         targetSdk 36
-        versionCode 27
-        versionName '2.11.2'
+        versionCode 28
+        versionName '2.11.3'
+    }
+
+    // Distribution is fixed when compiling. Never switch checkout by installation
+    // source, server response or account. Only googlePlay is for Google Play.
+    flavorDimensions 'distribution'
+    productFlavors {
+        googlePlay {
+            dimension 'distribution'
+            buildConfigField 'boolean', 'PLAY_BILLING_ENABLED', 'true'
+        }
+        direct {
+            dimension 'distribution'
+            buildConfigField 'boolean', 'PLAY_BILLING_ENABLED', 'false'
+        }
     }
 
     compileOptions {

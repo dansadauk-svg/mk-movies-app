@@ -52,7 +52,7 @@ public class MainActivity extends Activity {
     private static final String TAG = "MKMoviesMain";
     private static final int REQ_POST_NOTIFICATIONS = 701;
     private static final int REQ_FILE_CHOOSER = 702;
-    private static final String HOME_URL = "https://mkmovies.com.ng/?source=android_app";
+    private static final CheckoutRoutes ROUTES = new CheckoutRoutes(BuildConfig.PLAY_BILLING_ENABLED);
 
     private WebView webView;
     private MkPlay play;
@@ -92,16 +92,16 @@ public class MainActivity extends Activity {
         if (intent != null) {
             Uri data = intent.getData();
             if (data != null && ("https".equals(data.getScheme()) || "http".equals(data.getScheme()))) {
-                return AppRoute.launch(data.toString());
+                return ROUTES.launch(data.toString());
             }
             String extra = intent.getStringExtra("url");
-            if (extra != null && extra.startsWith("http")) return AppRoute.launch(extra);
+            if (extra != null && extra.startsWith("http")) return ROUTES.launch(extra);
             extra = intent.getStringExtra("open_url");
-            if (extra != null && extra.startsWith("http")) return AppRoute.launch(extra);
+            if (extra != null && extra.startsWith("http")) return ROUTES.launch(extra);
             extra = intent.getStringExtra("gcm.notification.link");
-            if (extra != null && extra.startsWith("http")) return AppRoute.launch(extra);
+            if (extra != null && extra.startsWith("http")) return ROUTES.launch(extra);
         }
-        return HOME_URL;
+        return ROUTES.home();
     }
 
     private void configureSystemBars() {
@@ -226,7 +226,7 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptCookie(true);
 
         String ua = settings.getUserAgentString();
-        settings.setUserAgentString(ua + " MKMoviesAndroid/" + BuildConfig.VERSION_NAME + " MKMoviesSupport/1");
+        settings.setUserAgentString(ua + " " + ROUTES.client(BuildConfig.VERSION_NAME) + " MKMoviesSupport/1");
 
         webView.setBackgroundColor(Color.WHITE);
         webView.addJavascriptInterface(new MovieDownloadBridge(), "MKMoviesAndroidBridge");
@@ -244,23 +244,23 @@ public class MainActivity extends Activity {
                         return true;
                     }
                     if (!request.isForMainFrame()) {
-                        return AppRoute.alternative(target.toString()) || AppRoute.command(target.toString()) != null;
+                        return ROUTES.blockedResource(target.toString()) || ROUTES.command(target.toString()) != null;
                     }
-                    return handleUrl(target, request.hasGesture() && AppRoute.site(view.getUrl()));
+                    return handleUrl(target, request.hasGesture() && AppRoute.site(view.getUrl()), request.isRedirect());
                 }
                 return false;
             }
 
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                return handleUrl(Uri.parse(url), false);
+                return handleUrl(Uri.parse(url), false, false);
             }
 
             @Override
             public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 String address = request.getUrl().toString();
-                if ((request.isForMainFrame() && !AppRoute.webPage(address)) ||
-                        (!request.isForMainFrame() && AppRoute.parse(address) != null && AppRoute.alternative(address))) {
+                if ((request.isForMainFrame() && !ROUTES.webPage(address)) ||
+                        (!request.isForMainFrame() && AppRoute.parse(address) != null && ROUTES.blockedResource(address))) {
                     return new android.webkit.WebResourceResponse("text/plain", "UTF-8",
                             new java.io.ByteArrayInputStream(new byte[0]));
                 }
@@ -269,7 +269,7 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
-                if (!AppRoute.webPage(url)) {
+                if (!ROUTES.webPage(url)) {
                     view.stopLoading();
                     view.loadUrl(AppRoute.ACCOUNT);
                     return;
@@ -286,7 +286,7 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 swipeRefreshLayout.setRefreshing(false);
-                if (AppRoute.webPage(url)) {
+                if (ROUTES.webPage(url)) {
                     captureCurrentMovieTitle(view);
                     injectDownloadClickInterceptor(view);
                 }
@@ -570,14 +570,14 @@ public class MainActivity extends Activity {
         });
     }
 
-    private boolean handleUrl(Uri uri, boolean gesture) {
+    private boolean handleUrl(Uri uri, boolean gesture, boolean redirect) {
         if (uri == null) return true;
         String url = uri.toString();
         if (AppRoute.SUPPORT.equals(url)) return true;
         java.net.URI parsed = AppRoute.parse(url);
         if (parsed == null) return true;
         String host = parsed.getHost();
-        String action = AppRoute.command(url);
+        String action = ROUTES.command(url);
         if (action != null) {
             if (gesture && play != null) play.open(action);
             else webView.loadUrl(AppRoute.ACCOUNT);
@@ -590,7 +590,7 @@ public class MainActivity extends Activity {
             catch (android.content.ActivityNotFoundException ignored) {}
             return true;
         }
-        if (AppRoute.alternative(url)) {
+        if (BuildConfig.PLAY_BILLING_ENABLED && AppRoute.alternative(url)) {
             if (gesture) webView.loadUrl(AppRoute.ACCOUNT);
             return true;
         }
@@ -600,6 +600,14 @@ public class MainActivity extends Activity {
             return true;
         }
         if (AppRoute.site(url)) return false;
+        if (ROUTES.openOutside(webView.getUrl(), url, gesture, redirect)) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE));
+            } catch (android.content.ActivityNotFoundException unavailable) {
+                Toast.makeText(this, "No app can open this link. Please install a browser.", Toast.LENGTH_LONG).show();
+            }
+            return true;
+        }
         if (("accounts.google.com".equalsIgnoreCase(host) || "appleid.apple.com".equalsIgnoreCase(host))
                 && AppRoute.site(webView.getUrl())) {
             try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); }

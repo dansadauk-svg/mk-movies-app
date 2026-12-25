@@ -1,10 +1,10 @@
-name: Build MK Movies v2.11.2 Play Billing APK/AAB
+name: Build MK Movies v2.11.3 Normal Checkout APK/AAB
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - build/mk-play-2.11.2-27
+      - build/mk-direct-2.11.3-28
 
 permissions:
   contents: read
@@ -49,8 +49,8 @@ jobs:
         run: |
           grep -Eq '^[[:space:]]*compileSdk[[:space:]]+36([[:space:]]|$)' app/build.gradle || { echo "::error::compileSdk must be 36"; exit 1; }
           grep -Eq '^[[:space:]]*targetSdk[[:space:]]+36([[:space:]]|$)' app/build.gradle || { echo "::error::targetSdk must be 36"; exit 1; }
-          grep -Eq '^[[:space:]]*versionCode[[:space:]]+27([[:space:]]|$)' app/build.gradle || { echo "::error::versionCode must be 27"; exit 1; }
-          grep -Eq "^[[:space:]]*versionName[[:space:]]+'2\\.11\\.2'([[:space:]]|$)" app/build.gradle || { echo "::error::versionName must be 2.11.2"; exit 1; }
+          grep -Eq '^[[:space:]]*versionCode[[:space:]]+28([[:space:]]|$)' app/build.gradle || { echo "::error::versionCode must be 28"; exit 1; }
+          grep -Eq "^[[:space:]]*versionName[[:space:]]+'2\\.11\\.3'([[:space:]]|$)" app/build.gradle || { echo "::error::versionName must be 2.11.3"; exit 1; }
           grep -Fq 'android:value="mk_movies_alerts_v3"' app/src/main/AndroidManifest.xml || { echo "::error::Firebase notification channel must be mk_movies_alerts_v3"; exit 1; }
           grep -Fq 'mk_movie_downloads_progress_v5' app/src/main/java/ng/com/mkmovies/app/MovieDownloadService.java || { echo "::error::Audible download progress channel is missing"; exit 1; }
           grep -Fq 'mk_movie_downloads_complete_v5' app/src/main/java/ng/com/mkmovies/app/MovieDownloadService.java || { echo "::error::Audible download result channel is missing"; exit 1; }
@@ -58,13 +58,22 @@ jobs:
           grep -Fq 'com.google.android.play:app-update:2.1.0' app/build.gradle
           grep -Fq 'com.android.vending.BILLING' app/src/main/AndroidManifest.xml
           grep -Fq 'mk_movies_premium' app/src/main/java/ng/com/mkmovies/app/MkPlay.java
-          echo "Verified Android API 36 and MK Movies v2.11.2 (27)."
+          echo "Verified Android API 36 and MK Movies v2.11.3 (28)."
 
       - name: Check navigation and subscription terms
         run: |
           SOURCE_DIR=app/src/main/java/ng/com/mkmovies/app
-          javac --release 8 -d "$RUNNER_TEMP/mk-tests" "$SOURCE_DIR/AppRoute.java" "$SOURCE_DIR/PlanText.java" "$SOURCE_DIR/UpdatePolicy.java" checks/RulesTest.java
+          javac --release 8 -d "$RUNNER_TEMP/mk-tests" "$SOURCE_DIR/AppRoute.java" "$SOURCE_DIR/PlanText.java" "$SOURCE_DIR/UpdatePolicy.java" "$SOURCE_DIR/CheckoutRoutes.java" checks/RulesTest.java checks/CheckoutRulesTest.java
           java -cp "$RUNNER_TEMP/mk-tests" ng.com.mkmovies.app.RulesTest
+          java -cp "$RUNNER_TEMP/mk-tests" ng.com.mkmovies.app.CheckoutRulesTest
+
+      - name: Verify Google Play billing source is unchanged
+        run: |
+          git fetch --no-tags --depth=1 origin 41e9913aa6cb8c851467e4f18018e53047bde538
+          for path in app/src/main/java/ng/com/mkmovies/app/{MkPlay,PlayApi,PlanText,AppRoute,PlayUpdatePrompt,UpdatePolicy}.java app/src/main/AndroidManifest.xml; do
+            test "$(git rev-parse 41e9913aa6cb8c851467e4f18018e53047bde538:$path)" = "$(git rev-parse HEAD:$path)"
+          done
+          echo "Google Play billing, update prompt, and Android permissions are unchanged."
 
       - name: Prepare and verify Play upload key
         env:
@@ -104,22 +113,22 @@ jobs:
             exit 1
           fi
           gradle --version
-          gradle --no-daemon --stacktrace :app:assembleRelease :app:bundleRelease
+          gradle --no-daemon --stacktrace :app:assembleDirectRelease :app:bundleDirectRelease
 
       - name: Verify and name release files
         run: |
           mkdir -p release
-          cp app/build/outputs/apk/release/app-release.apk release/MK-Movies-v2.11.2-release.apk
-          cp app/build/outputs/bundle/release/app-release.aab release/MK-Movies-v2.11.2-play-console.aab
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging release/MK-Movies-v2.11.2-release.apk > "$RUNNER_TEMP/mk-apk.txt"
-          grep -F "package: name='ng.com.mkmovies.app' versionCode='27' versionName='2.11.2'" "$RUNNER_TEMP/mk-apk.txt"
+          cp app/build/outputs/apk/direct/release/app-direct-release.apk release/MK-Movies-v2.11.3-direct.apk
+          cp app/build/outputs/bundle/directRelease/app-direct-release.aab release/MK-Movies-v2.11.3-direct.aab
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging release/MK-Movies-v2.11.3-direct.apk > "$RUNNER_TEMP/mk-apk.txt"
+          grep -F "package: name='ng.com.mkmovies.app' versionCode='28' versionName='2.11.3'" "$RUNNER_TEMP/mk-apk.txt"
           grep -F "targetSdkVersion:'36'" "$RUNNER_TEMP/mk-apk.txt"
           grep -F "com.android.vending.BILLING" "$RUNNER_TEMP/mk-apk.txt"
           EXPECTED_SHA1="59:0D:C2:C2:11:7A:04:5B:8A:03:44:24:2D:A4:C4:32:43:3F:A3:05"
-          keytool -printcert -jarfile release/MK-Movies-v2.11.2-play-console.aab | grep -F "SHA1: $EXPECTED_SHA1"
+          keytool -printcert -jarfile release/MK-Movies-v2.11.3-direct.aab | grep -F "SHA1: $EXPECTED_SHA1"
           echo "Release AAB signing certificate verified."
-          jarsigner -verify release/MK-Movies-v2.11.2-play-console.aab | grep -F "jar verified."
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs release/MK-Movies-v2.11.2-release.apk > "$RUNNER_TEMP/mk-certs.txt"
+          jarsigner -verify release/MK-Movies-v2.11.3-direct.aab | grep -F "jar verified."
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs release/MK-Movies-v2.11.3-direct.apk > "$RUNNER_TEMP/mk-certs.txt"
           grep -Fi "certificate SHA-1 digest: ${EXPECTED_SHA1//:/}" "$RUNNER_TEMP/mk-certs.txt"
           sha256sum release/*.apk release/*.aab
 
@@ -128,7 +137,7 @@ jobs:
         with:
           name: mk-movies-release-apk
           retention-days: 3
-          path: release/MK-Movies-v2.11.2-release.apk
+          path: release/MK-Movies-v2.11.3-direct.apk
           if-no-files-found: error
 
       - name: Upload AAB
@@ -136,5 +145,5 @@ jobs:
         with:
           name: mk-movies-release-aab
           retention-days: 3
-          path: release/MK-Movies-v2.11.2-play-console.aab
+          path: release/MK-Movies-v2.11.3-direct.aab
           if-no-files-found: error
